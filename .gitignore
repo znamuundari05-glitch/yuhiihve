@@ -1,0 +1,55 @@
+# ---------- Нууц мэдээлэл ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---------- Python / Django ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+db.sqlite3
+staticfiles/
+backend/media/*
+!backend/media/.gitkeep
+.pytest_cache/
+.coverage
+htmlcov/
+celerybeat-schedule*
+
+# ---------- Flutter / Dart ----------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+*.iml
+.pub-cache/
+.pub/
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/ios/Flutter/Flutter.framework
+mobile/ios/Flutter/Generated.xcconfig
+mobile/ios/Flutter/flutter_export_environment.sh
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/key.properties
+*.jks
+*.keystore
+
+# ---------- Редактор ----------
+.vscode/
+.idea/
+*.swp
+*~
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.pytest_cache/
+.ruff_cache/
