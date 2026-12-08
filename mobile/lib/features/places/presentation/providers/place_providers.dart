@@ -139,6 +139,7 @@ class PlaceListState {
     this.hasMore = true,
     this.error,
     this.page = 1,
+    this.total = 0,
   });
 
   final List<Place> places;
@@ -148,6 +149,9 @@ class PlaceListState {
   final String? error;
   final int page;
 
+  /// Шүүлтүүрт тохирох нийт газрын тоо (зөвхөн эхний хуудаснаас).
+  final int total;
+
   PlaceListState copyWith({
     List<Place>? places,
     bool? isLoading,
@@ -155,6 +159,7 @@ class PlaceListState {
     bool? hasMore,
     String? error,
     int? page,
+    int? total,
   }) {
     return PlaceListState(
       places: places ?? this.places,
@@ -163,6 +168,7 @@ class PlaceListState {
       hasMore: hasMore ?? this.hasMore,
       error: error,
       page: page ?? this.page,
+      total: total ?? this.total,
     );
   }
 }
@@ -184,6 +190,7 @@ class PlaceListNotifier extends StateNotifier<PlaceListState> {
         places: result.results,
         hasMore: result.hasMore,
         page: 1,
+        total: result.count,
       );
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());

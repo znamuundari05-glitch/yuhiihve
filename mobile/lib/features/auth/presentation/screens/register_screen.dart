@@ -6,6 +6,7 @@ import '../../../../core/errors/app_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/auth_form.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -39,122 +40,93 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(Gap.lg),
-          children: [
-            Text(
-              'Бүртгүүлэх',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: Gap.xl),
-
-            TextFormField(
-              controller: _nameController,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Нэр',
-                prefixIcon: Icon(Icons.person_outline),
-              ),
-            ),
-
-            const SizedBox(height: Gap.md),
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                labelText: 'И-мэйл',
-                prefixIcon: const Icon(Icons.alternate_email),
-                errorText: _fieldErrors?['email']?.first,
-              ),
-              validator: (value) {
-                final text = value?.trim() ?? '';
-                if (text.isEmpty) return 'И-мэйлээ оруулна уу';
-                if (!text.contains('@')) return 'И-мэйл буруу байна';
-                return null;
-              },
-            ),
-
-            const SizedBox(height: Gap.md),
-            TextFormField(
-              controller: _passwordController,
-              obscureText: _obscure,
-              decoration: InputDecoration(
-                labelText: 'Нууц үг',
-                prefixIcon: const Icon(Icons.lock_outline),
-                helperText: 'Дор хаяж 8 тэмдэгт',
-                errorText: _fieldErrors?['password']?.first,
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscure ? Icons.visibility : Icons.visibility_off,
-                  ),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
-              ),
-              validator: (value) {
-                if ((value?.length ?? 0) < 8) return 'Дор хаяж 8 тэмдэгт';
-                return null;
-              },
-            ),
-
-            const SizedBox(height: Gap.md),
-            TextFormField(
-              controller: _confirmController,
-              obscureText: _obscure,
-              decoration: InputDecoration(
-                labelText: 'Нууц үг давтах',
-                prefixIcon: const Icon(Icons.lock_outline),
-                errorText: _fieldErrors?['password_confirm']?.first,
-              ),
-              validator: (value) {
-                if (value != _passwordController.text) {
-                  return 'Нууц үг таарахгүй байна';
-                }
-                return null;
-              },
-              onFieldSubmitted: (_) => _submit(),
-            ),
-
-            if (_generalError != null) ...[
-              const SizedBox(height: Gap.md),
-              Text(
-                _generalError!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ],
-
-            const SizedBox(height: Gap.lg),
-            FilledButton(
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Бүртгүүлэх'),
-            ),
-
-            const SizedBox(height: Gap.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text('Бүртгэлтэй юу?'),
-                TextButton(
-                  onPressed: () => context.go(Routes.login),
-                  child: const Text('Нэвтрэх'),
-                ),
-              ],
-            ),
-          ],
+    return Form(
+      key: _formKey,
+      child: AuthScaffold(
+        title: 'Бүртгүүлэх',
+        subtitle: 'Хэдхэн секунд. Дараа нь газраа хадгалж, үнэлж эхэлнэ.',
+        footer: AuthFooter(
+          question: 'Бүртгэлтэй юу?',
+          action: 'Нэвтрэх',
+          onTap: () => context.go(Routes.login),
         ),
+        highlights: const [
+          AuthHighlight(
+            icon: Icons.bolt_rounded,
+            label: 'Үнэгүй',
+            color: Color(0xFF5B3A9E),
+          ),
+          AuthHighlight(
+            icon: Icons.lock_outline_rounded,
+            label: 'Мэдээлэл нууц',
+            color: AppTheme.brandBlue,
+          ),
+          AuthHighlight(
+            icon: Icons.schedule_rounded,
+            label: 'Хэдхэн секунд',
+            color: AppTheme.brandGreen,
+          ),
+        ],
+        children: [
+          AuthField(
+            label: 'Нэр',
+            hint: 'Таныг хэн гэж дуудах вэ?',
+            icon: Icons.person_outline_rounded,
+            controller: _nameController,
+            textCapitalization: TextCapitalization.words,
+            autofillHints: const [AutofillHints.name],
+          ),
+          AuthField(
+            label: 'И-мэйл',
+            hint: 'name@example.com',
+            icon: Icons.alternate_email_rounded,
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            errorText: _fieldErrors?['email']?.first,
+            validator: (value) {
+              final text = value?.trim() ?? '';
+              if (text.isEmpty) return 'И-мэйлээ оруулна уу';
+              if (!text.contains('@')) return 'И-мэйл буруу байна';
+              return null;
+            },
+          ),
+          AuthField(
+            label: 'Нууц үг',
+            helper: 'Дор хаяж 8 тэмдэгт',
+            icon: Icons.lock_outline_rounded,
+            controller: _passwordController,
+            obscure: _obscure,
+            autofillHints: const [AutofillHints.newPassword],
+            errorText: _fieldErrors?['password']?.first,
+            suffix: ObscureToggle(
+              obscured: _obscure,
+              onToggle: () => setState(() => _obscure = !_obscure),
+            ),
+            validator: (value) =>
+                (value?.length ?? 0) < 8 ? 'Дор хаяж 8 тэмдэгт' : null,
+          ),
+          AuthField(
+            label: 'Нууц үг давтах',
+            icon: Icons.lock_outline_rounded,
+            controller: _confirmController,
+            obscure: _obscure,
+            errorText: _fieldErrors?['password_confirm']?.first,
+            validator: (value) => value != _passwordController.text
+                ? 'Нууц үг таарахгүй байна'
+                : null,
+            onSubmitted: (_) => _submit(),
+          ),
+
+          if (_generalError != null) AuthAlert(message: _generalError!),
+
+          const SizedBox(height: 4),
+          AuthSubmitButton(
+            label: 'Бүртгүүлэх',
+            busy: _submitting,
+            onPressed: _submit,
+          ),
+        ],
       ),
     );
   }

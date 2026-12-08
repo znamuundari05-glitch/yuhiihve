@@ -77,6 +77,39 @@ class PlaceRepository {
     return _toPaged(data);
   }
 
+  /// Газрын зураг дээр тавих БҮХ газар.
+  ///
+  /// `/nearby/` нь радиусаар хязгаарладаг тул энд жирийн жагсаалтыг
+  /// хуудас дараалан уншина. `maxPages` нь хамгаалалт: газрын тоо олширвол
+  /// зураг дээр хэдэн мянган тэмдэг тавихгүй.
+  Future<({List<Place> places, bool truncated})> allForMap({
+    String? category,
+    int maxPages = 5,
+    int pageSize = 100,
+  }) async {
+    final all = <Place>[];
+    var page = 1;
+    var hasMore = true;
+
+    while (hasMore && page <= maxPages) {
+      final data = await _client.get<Map<String, dynamic>>(
+        ApiConfig.places,
+        query: {
+          'page': page,
+          'page_size': pageSize,
+          'ordering': '-ranking_score',
+          if (category != null) 'category': category,
+        },
+      );
+      final paged = _toPaged(data);
+      all.addAll(paged.results);
+      hasMore = paged.hasMore;
+      page++;
+    }
+
+    return (places: all, truncated: hasMore);
+  }
+
   Future<List<Place>> featured() async {
     final data = await _client.get<List<dynamic>>(ApiConfig.featuredPlaces);
     return data.map((e) => Place.fromJson(e as Map<String, dynamic>)).toList();
@@ -125,6 +158,49 @@ class PlaceRepository {
     return (
       favorited: data['favorited'] as bool,
       count: data['favorite_count'] as int,
+    );
+  }
+
+  /// Шинэ газар санал болгоно.
+  ///
+  /// Backend дээр админ бус хэрэглэгчийн нэмсэн газар шууд нийтлэгдэхгүй,
+  /// эхлээд `pending` (хянагдаж буй) төлөвт орно. Иймд буцаад жагсаалтад
+  /// шууд харагдахгүй — энэ нь алдаа биш.
+  Future<void> submitPlace({
+    required String name,
+    required int categoryId,
+    required String address,
+    required double latitude,
+    required double longitude,
+    String? district,
+    String? shortDescription,
+    String? description,
+    String? phone,
+    String? website,
+    int? priceLevel,
+  }) async {
+    String? trimmed(String? value) {
+      final text = value?.trim();
+      return (text == null || text.isEmpty) ? null : text;
+    }
+
+    await _client.post<Map<String, dynamic>>(
+      ApiConfig.places,
+      data: {
+        'name': name.trim(),
+        'category': categoryId,
+        'address': address.trim(),
+        // Backend нь DecimalField(decimal_places=6) — 6 орноор илгээнэ.
+        'latitude': latitude.toStringAsFixed(6),
+        'longitude': longitude.toStringAsFixed(6),
+        if (trimmed(district) != null) 'district': trimmed(district),
+        if (trimmed(shortDescription) != null)
+          'short_description': trimmed(shortDescription),
+        if (trimmed(description) != null) 'description': trimmed(description),
+        if (trimmed(phone) != null) 'phone': trimmed(phone),
+        if (trimmed(website) != null) 'website': trimmed(website),
+        if (priceLevel != null) 'price_level': priceLevel,
+      },
     );
   }
 

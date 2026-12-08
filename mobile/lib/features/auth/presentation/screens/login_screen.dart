@@ -6,6 +6,7 @@ import '../../../../core/errors/app_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/auth_form.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.redirectTo});
@@ -35,120 +36,73 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(Gap.lg),
-          children: [
-            Text(
-              'Тавтай морил',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: Gap.xs),
-            Text(
-              'Дуртай газруудаа хадгалж, үнэлгээ өгөхийн тулд нэвтэрнэ үү.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-
-            const SizedBox(height: Gap.xl),
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(
-                labelText: 'И-мэйл',
-                prefixIcon: Icon(Icons.alternate_email),
-              ),
-              validator: (value) {
-                final text = value?.trim() ?? '';
-                if (text.isEmpty) return 'И-мэйлээ оруулна уу';
-                if (!text.contains('@')) return 'И-мэйл буруу байна';
-                return null;
-              },
-            ),
-
-            const SizedBox(height: Gap.md),
-            TextFormField(
-              controller: _passwordController,
-              obscureText: _obscure,
-              autofillHints: const [AutofillHints.password],
-              decoration: InputDecoration(
-                labelText: 'Нууц үг',
-                prefixIcon: const Icon(Icons.lock_outline),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscure ? Icons.visibility : Icons.visibility_off,
-                  ),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
-              ),
-              validator: (value) =>
-                  (value?.isEmpty ?? true) ? 'Нууц үгээ оруулна уу' : null,
-              onFieldSubmitted: (_) => _submit(),
-            ),
-
-            if (_error != null) ...[
-              const SizedBox(height: Gap.md),
-              Container(
-                padding: const EdgeInsets.all(Gap.sm),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: 18,
-                      color: theme.colorScheme.onErrorContainer,
-                    ),
-                    const SizedBox(width: Gap.sm),
-                    Expanded(
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: theme.colorScheme.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            const SizedBox(height: Gap.lg),
-            FilledButton(
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Нэвтрэх'),
-            ),
-
-            const SizedBox(height: Gap.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text('Бүртгэлгүй юу?'),
-                TextButton(
-                  onPressed: () => context.push(Routes.register),
-                  child: const Text('Бүртгүүлэх'),
-                ),
-              ],
-            ),
-          ],
+    return Form(
+      key: _formKey,
+      child: AuthScaffold(
+        title: 'Тавтай морил',
+        subtitle:
+            'Дуртай газруудаа хадгалж, үнэлгээ өгөхийн тулд нэвтэрнэ үү.',
+        footer: AuthFooter(
+          question: 'Бүртгэлгүй юу?',
+          action: 'Бүртгүүлэх',
+          onTap: () => context.push(Routes.register),
         ),
+        highlights: const [
+          AuthHighlight(
+            icon: Icons.bookmark_rounded,
+            label: 'Газраа хадгална',
+            color: AppTheme.brandBlue,
+          ),
+          AuthHighlight(
+            icon: Icons.star_rounded,
+            label: 'Үнэлгээ бичнэ',
+            color: Color(0xFF8A5A00),
+          ),
+          AuthHighlight(
+            icon: Icons.list_alt_rounded,
+            label: 'Жагсаалт үүсгэнэ',
+            color: AppTheme.brandGreen,
+          ),
+        ],
+        children: [
+          AuthField(
+            label: 'И-мэйл',
+            hint: 'name@example.com',
+            icon: Icons.alternate_email_rounded,
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            validator: (value) {
+              final text = value?.trim() ?? '';
+              if (text.isEmpty) return 'И-мэйлээ оруулна уу';
+              if (!text.contains('@')) return 'И-мэйл буруу байна';
+              return null;
+            },
+          ),
+          AuthField(
+            label: 'Нууц үг',
+            icon: Icons.lock_outline_rounded,
+            controller: _passwordController,
+            obscure: _obscure,
+            autofillHints: const [AutofillHints.password],
+            suffix: ObscureToggle(
+              obscured: _obscure,
+              onToggle: () => setState(() => _obscure = !_obscure),
+            ),
+            validator: (value) =>
+                (value?.isEmpty ?? true) ? 'Нууц үгээ оруулна уу' : null,
+            onSubmitted: (_) => _submit(),
+          ),
+
+          if (_error != null) AuthAlert(message: _error!),
+
+          const SizedBox(height: 4),
+          AuthSubmitButton(
+            label: 'Нэвтрэх',
+            busy: _submitting,
+            onPressed: _submit,
+          ),
+        ],
       ),
     );
   }

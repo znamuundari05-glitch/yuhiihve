@@ -9,7 +9,9 @@ import '../../features/favorites/presentation/screens/favorites_screen.dart';
 import '../../features/map/presentation/screens/map_screen.dart';
 import '../../features/places/presentation/screens/explore_screen.dart';
 import '../../features/places/presentation/screens/home_screen.dart';
+import '../../features/places/presentation/screens/open_now_screen.dart';
 import '../../features/places/presentation/screens/place_detail_screen.dart';
+import '../../features/places/presentation/screens/suggest_place_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/ranking/presentation/screens/ranking_screen.dart';
 import '../../features/reviews/presentation/screens/write_review_screen.dart';
@@ -25,6 +27,8 @@ class Routes {
   static const profile = '/profile';
   static const search = '/search';
   static const map = '/map';
+  static const openNow = '/open-now';
+  static const suggestPlace = '/suggest-place';
   static const login = '/login';
   static const register = '/register';
   static String place(String slug) => '/place/$slug';
@@ -43,7 +47,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.matchedLocation;
 
       // Нэвтрэлт шаардах хуудсууд
-      const protected = [Routes.favorites, Routes.profile];
+      const protected = [Routes.favorites, Routes.profile, Routes.suggestPlace];
       final needsAuth = protected.contains(path) || path.endsWith('/review');
 
       if (needsAuth && auth is Unauthenticated) {
@@ -66,19 +70,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (c, s) => const NoTransitionPage(child: HomeScreen()),
           ),
           GoRoute(
-            path: Routes.explore,
-            pageBuilder: (c, s) =>
-                const NoTransitionPage(child: ExploreScreen()),
-          ),
-          GoRoute(
-            path: Routes.ranking,
-            pageBuilder: (c, s) =>
-                const NoTransitionPage(child: RankingScreen()),
-          ),
-          GoRoute(
             path: Routes.favorites,
             pageBuilder: (c, s) =>
                 const NoTransitionPage(child: FavoritesScreen()),
+          ),
+          GoRoute(
+            path: Routes.map,
+            pageBuilder: (c, s) => const NoTransitionPage(child: MapScreen()),
+          ),
+          GoRoute(
+            path: Routes.explore,
+            pageBuilder: (c, s) =>
+                const NoTransitionPage(child: ExploreScreen()),
           ),
           GoRoute(
             path: Routes.profile,
@@ -100,7 +103,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: Routes.search, builder: (c, s) => const SearchScreen()),
-      GoRoute(path: Routes.map, builder: (c, s) => const MapScreen()),
+      GoRoute(path: Routes.ranking, builder: (c, s) => const RankingScreen()),
+      GoRoute(path: Routes.openNow, builder: (c, s) => const OpenNowScreen()),
+      GoRoute(
+        path: Routes.suggestPlace,
+        builder: (c, s) => const SuggestPlaceScreen(),
+      ),
       GoRoute(
         path: Routes.login,
         builder: (context, state) =>

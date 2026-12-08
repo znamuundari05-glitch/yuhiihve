@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/state_views.dart';
+import '../../../../core/widgets/ui_kit.dart';
 import '../../../reviews/presentation/widgets/review_list.dart';
 import '../../data/models/place.dart';
 import '../providers/place_providers.dart';
@@ -57,22 +58,51 @@ class _Content extends ConsumerWidget {
     return CustomScrollView(
       slivers: [
         SliverAppBar(
-          expandedHeight: 260,
+          expandedHeight: 280,
           pinned: true,
-          flexibleSpace: FlexibleSpaceBar(
-            background: _Gallery(
-              photos: detail.photos,
-              cover: place.coverImage,
+          backgroundColor: theme.colorScheme.surface,
+          // Зураг дээрх товчнууд: бараан тунгалаг дугуй дотор цагаан икон —
+          // цайвар зураг дээр ч уншигдана.
+          leading: Padding(
+            padding: const EdgeInsets.all(7),
+            child: _GlassButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Буцах',
+              onTap: () => context.canPop()
+                  ? context.pop()
+                  : context.go(Routes.home),
             ),
           ),
           actions: [
-            IconButton(
-              onPressed: () => _toggleFavorite(context, ref),
-              icon: Icon(
-                place.isFavorited ? Icons.favorite : Icons.favorite_border,
+            Padding(
+              padding: const EdgeInsets.all(7),
+              child: _GlassButton(
+                icon: place.isFavorited
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                tooltip: place.isFavorited ? 'Хадгалсан' : 'Хадгалах',
+                onTap: () => _toggleFavorite(context, ref),
               ),
             ),
+            const SizedBox(width: 4),
           ],
+          flexibleSpace: FlexibleSpaceBar(
+            background: Stack(
+              fit: StackFit.expand,
+              children: [
+                _Gallery(photos: detail.photos, cover: place.coverImage),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.center,
+                      colors: [Color(0x59000000), Color(0x00000000)],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
 
         SliverPadding(
@@ -126,7 +156,7 @@ class _Content extends ConsumerWidget {
                 ],
               ),
 
-              const SizedBox(height: Gap.sm),
+              const SizedBox(height: Gap.md),
               Row(
                 children: [
                   _StatusPill(isOpen: detail.isOpenNow),
@@ -339,6 +369,7 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
+/// Хэсгийн гарчиг — Хадгалсан, Профайл хуудастай адил цэгтэй хэлбэр.
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.text);
   final String text;
@@ -346,12 +377,38 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: Gap.sm),
-      child: Text(
-        text,
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.only(bottom: Gap.md),
+      child: BulletHeading(title: text),
+    );
+  }
+}
+
+
+/// Зураг дээр хөвөх дугуй товч.
+///
+/// Дэвсгэр нь бараан тунгалаг тул цагаан икон ямар ч зураг дээр уншигдана.
+class _GlassButton extends StatelessWidget {
+  const _GlassButton({
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.42),
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        onPressed: onTap,
+        tooltip: tooltip,
+        iconSize: 20,
+        icon: Icon(icon, color: Colors.white),
       ),
     );
   }

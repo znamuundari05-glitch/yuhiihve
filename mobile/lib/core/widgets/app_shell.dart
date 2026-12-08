@@ -4,6 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 
 /// Доод навигацитай үндсэн хүрээ.
+///
+/// Табууд нь MonLok-ийнхтэй адил дараалалтай: нүүр, хадгалсан, газрын зураг,
+/// ангилал, профайл. "Шилдэг" нь тусдаа таб биш — нүүр хуудасны гарын
+/// авлагын картаас нээгдэнэ.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.child});
 
@@ -13,31 +17,31 @@ class AppShell extends StatelessWidget {
     (
       path: Routes.home,
       icon: Icons.home_outlined,
-      active: Icons.home,
+      active: Icons.home_rounded,
       label: 'Нүүр',
     ),
     (
-      path: Routes.explore,
-      icon: Icons.explore_outlined,
-      active: Icons.explore,
-      label: 'Хайх',
-    ),
-    (
-      path: Routes.ranking,
-      icon: Icons.leaderboard_outlined,
-      active: Icons.leaderboard,
-      label: 'Шилдэг',
-    ),
-    (
       path: Routes.favorites,
-      icon: Icons.favorite_outline,
-      active: Icons.favorite,
+      icon: Icons.bookmark_border_rounded,
+      active: Icons.bookmark_rounded,
       label: 'Хадгалсан',
     ),
     (
+      path: Routes.map,
+      icon: Icons.map_outlined,
+      active: Icons.map_rounded,
+      label: 'Газрын зураг',
+    ),
+    (
+      path: Routes.explore,
+      icon: Icons.grid_view_outlined,
+      active: Icons.grid_view_rounded,
+      label: 'Ангилал',
+    ),
+    (
       path: Routes.profile,
-      icon: Icons.person_outline,
-      active: Icons.person,
+      icon: Icons.person_outline_rounded,
+      active: Icons.person_rounded,
       label: 'Профайл',
     ),
   ];
@@ -51,20 +55,26 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final index = _indexOf(context);
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (i) => context.go(_tabs[i].path),
-        destinations: [
-          for (final tab in _tabs)
-            NavigationDestination(
-              icon: Icon(tab.icon),
-              selectedIcon: Icon(tab.active),
-              label: tab.label,
-            ),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: (i) => context.go(_tabs[i].path),
+          destinations: [
+            for (final tab in _tabs)
+              NavigationDestination(
+                icon: Icon(tab.icon),
+                selectedIcon: Icon(tab.active),
+                label: tab.label,
+              ),
+          ],
+        ),
       ),
     );
   }
