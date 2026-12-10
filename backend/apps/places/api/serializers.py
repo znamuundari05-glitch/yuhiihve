@@ -5,6 +5,20 @@ from apps.accounts.api.serializers import PublicUserSerializer
 
 from ..models import Amenity, Category, Cuisine, OpeningHour, Place, PlacePhoto
 
+#: Нэг газар нэмэхэд зэрэг илгээж болох зургийн дээд тоо.
+MAX_PHOTOS_PER_SUBMIT = 5
+
+#: Нэг зургийн дээд хэмжээ (байт). Утасны камерын зураг ихэвчлэн 2-5 MB.
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
+
+
+def validate_photo_size(image):
+    """Хэт том файлыг эрт таслана — Pillow задлахаас өмнө."""
+    if image.size > MAX_PHOTO_BYTES:
+        mb = MAX_PHOTO_BYTES // (1024 * 1024)
+        raise serializers.ValidationError(f"Зураг {mb}MB-аас их байж болохгүй.")
+    return image
+
 
 class CategorySerializer(serializers.ModelSerializer):
     place_count = serializers.IntegerField(read_only=True)
@@ -143,6 +157,16 @@ class PlaceWriteSerializer(serializers.ModelSerializer):
 
     opening_hours = OpeningHourSerializer(many=True, required=False)
 
+    # Газар нэмэхтэй зэрэг зураг хүлээж авна (multipart/form-data).
+    # Эхний зураг нь нүүр зураг болно.
+    photos = serializers.ListField(
+        child=serializers.ImageField(validators=[validate_photo_size]),
+        required=False,
+        write_only=True,
+        max_length=MAX_PHOTOS_PER_SUBMIT,
+        help_text="Газрын зураг. multipart/form-data-аар `photos` түлхүүрийг давтаж илгээнэ.",
+    )
+
     class Meta:
         model = Place
         fields = (
@@ -169,12 +193,14 @@ class PlaceWriteSerializer(serializers.ModelSerializer):
             "accepts_reservation",
             "has_delivery",
             "opening_hours",
+            "photos",
         )
 
     def create(self, validated_data):
         hours = validated_data.pop("opening_hours", [])
         cuisines = validated_data.pop("cuisines", [])
         amenities = validated_data.pop("amenities", [])
+        photos = validated_data.pop("photos", [])
         user = self.context["request"].user
 
         place = Place.objects.create(
@@ -187,12 +213,33 @@ class PlaceWriteSerializer(serializers.ModelSerializer):
         place.amenities.set(amenities)
         for hour in hours:
             OpeningHour.objects.create(place=place, **hour)
+        self._save_photos(place, photos, user)
         return place
+
+    @staticmethod
+    def _save_photos(place, photos, user):
+        """Зургуудыг хадгална.
+
+        Нүүр зураг нь картан дээр гардаг тул эхний зургийг түүгээр тавина —
+        гэхдээ зөвхөн тухайн газар урьд нь нүүр зураггүй байсан тохиолдолд.
+        Засварлахдаа нэмсэн зураг өмнөх нүүр зургийг дарж солихгүй.
+        """
+        existing = place.photos.count()
+        has_cover = place.photos.filter(is_cover=True).exists()
+        for index, image in enumerate(photos):
+            PlacePhoto.objects.create(
+                place=place,
+                image=image,
+                is_cover=not has_cover and index == 0,
+                order=existing + index,
+                uploaded_by=user if user.is_authenticated else None,
+            )
 
     def update(self, instance, validated_data):
         hours = validated_data.pop("opening_hours", None)
         cuisines = validated_data.pop("cuisines", None)
         amenities = validated_data.pop("amenities", None)
+        photos = validated_data.pop("photos", [])
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
@@ -206,4 +253,5 @@ class PlaceWriteSerializer(serializers.ModelSerializer):
             instance.opening_hours.all().delete()
             for hour in hours:
                 OpeningHour.objects.create(place=instance, **hour)
+        self._save_photos(instance, photos, self.context["request"].user)
         return instance
