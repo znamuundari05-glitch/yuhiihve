@@ -84,6 +84,16 @@ class _Content extends ConsumerWidget {
                 onTap: () => _toggleFavorite(context, ref),
               ),
             ),
+            // Зөвхөн өөрийн нэмсэн газар дээр гарна.
+            if (place.canEdit)
+              Padding(
+                padding: const EdgeInsets.all(7),
+                child: _GlassButton(
+                  icon: Icons.more_vert_rounded,
+                  tooltip: 'Засах, устгах',
+                  onTap: () => _openOwnerMenu(context, ref),
+                ),
+              ),
             const SizedBox(width: 4),
           ],
           flexibleSpace: FlexibleSpaceBar(
@@ -264,6 +274,92 @@ class _Content extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Хадгалахын тулд нэвтэрнэ үү.')),
+      );
+    }
+  }
+
+  /// Өөрийн нэмсэн газрын засах / устгах цэс.
+  Future<void> _openOwnerMenu(BuildContext context, WidgetRef ref) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_rounded),
+              title: const Text('Мэдээллийг засах'),
+              subtitle: const Text('Нэр, хаяг, зураг нэмэх'),
+              onTap: () => Navigator.pop(sheet, 'edit'),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline_rounded,
+                color: Theme.of(sheet).colorScheme.error,
+              ),
+              title: Text(
+                'Газрыг устгах',
+                style: TextStyle(color: Theme.of(sheet).colorScheme.error),
+              ),
+              onTap: () => Navigator.pop(sheet, 'delete'),
+            ),
+            const SizedBox(height: Gap.sm),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+
+    if (action == 'edit') {
+      context.push(Routes.editPlace(slug));
+      return;
+    }
+    await _confirmDelete(context, ref);
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Газрыг устгах уу?'),
+        content: const Text(
+          'Энэ газар жагсаалт, хайлтаас алга болно. '
+          'Сэргээхийн тулд админд хандана.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Болих'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialog).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Устгах'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await ref.read(placeRepositoryProvider).deletePlace(slug);
+      // Жагсаалтууд хуучин бичлэгийг барьж үлдэхгүйн тулд бүгдийг шинэчилнэ.
+      ref.invalidate(placeDetailProvider(slug));
+      ref.invalidate(featuredPlacesProvider);
+      ref.invalidate(trendingPlacesProvider);
+      ref.read(placeListProvider.notifier).refresh();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Газар устлаа.')));
+      context.go(Routes.home);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Устгаж чадсангүй. Дахин оролдоно уу.')),
       );
     }
   }

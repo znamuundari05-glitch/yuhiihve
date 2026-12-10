@@ -40,7 +40,7 @@ void main() {
       await tester.pumpWidget(_app);
       await tester.pump();
 
-      expect(find.text('Шинэ газар санал болгох'), findsOneWidget);
+      expect(find.text('Шинэ газар нэмэх'), findsOneWidget);
       expect(find.text('Газрын нэр *'), findsOneWidget);
       expect(find.text('Хаяг *'), findsOneWidget);
       expect(find.text('Байршил *'), findsOneWidget);

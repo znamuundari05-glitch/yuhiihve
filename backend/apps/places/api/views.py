@@ -7,7 +7,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticate
 from rest_framework.response import Response
 
 from apps.common.geo import filter_nearby
-from apps.common.permissions import IsStaffOrReadOnly
+from apps.common.permissions import IsPlaceEditorOrReadOnly
 from apps.favorites.models import Favorite
 
 from ..models import Amenity, Category, Cuisine, Place, PlacePhoto, PlaceView
@@ -100,7 +100,9 @@ class PlaceViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in ("update", "partial_update", "destroy"):
-            return [IsStaffOrReadOnly()]
+            # Өөрийн нэмсэн газраа засах, устгах эрхтэй. Эрхийг объект тус бүрээр
+            # шалгана — бусдын газрыг зөвхөн админ өөрчилнө.
+            return [IsPlaceEditorOrReadOnly()]
         return super().get_permissions()
 
     def _attach_favorites(self, places):

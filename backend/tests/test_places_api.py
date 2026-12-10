@@ -133,6 +133,29 @@ def test_featured_does_not_outrank_better_rated_place(api, category, django_user
     ), "Онцлох тэмдэг нь бодит үнэлгээний зөрүүг дарж байна"
 
 
+def test_submitted_place_is_published_immediately(auth_api, category):
+    """Хэрэглэгчийн нэмсэн газар хяналтгүйгээр шууд жагсаалтад орно."""
+    response = auth_api.post(
+        "/api/v1/places/",
+        {
+            "name": "Шууд нийтлэгдэх газар",
+            "category": category.id,
+            "address": "Тест гудамж 3",
+            "latitude": "47.918800",
+            "longitude": "106.917600",
+        },
+    )
+    assert response.status_code == 201
+
+    place = Place.objects.get(name="Шууд нийтлэгдэх газар")
+    assert place.status == Place.Status.PUBLISHED
+    # Оноо бодогдсон байх ёстой — үгүй бол жагсаалтын адагт сууна.
+    assert place.ranking_score > 0
+
+    listed = auth_api.get("/api/v1/places/?search=Шууд нийтлэгдэх")
+    assert listed.data["count"] == 1
+
+
 def test_submitted_place_keeps_uploaded_photos(auth_api, category, user):
     """Газар нэмэхэд зэрэг илгээсэн зураг хадгалагдаж, эхнийх нь нүүр зураг болно."""
     response = auth_api.post(
@@ -174,3 +197,83 @@ def test_place_can_be_submitted_without_photos(auth_api, category):
     )
     assert response.status_code == 201
     assert Place.objects.get(name="Зураггүй газар").photos.count() == 0
+
+
+def _submit(auth_api, category, name):
+    response = auth_api.post(
+        "/api/v1/places/",
+        {
+            "name": name,
+            "category": category.id,
+            "address": "Тест гудамж",
+            "latitude": "47.918800",
+            "longitude": "106.917600",
+        },
+    )
+    assert response.status_code == 201
+    return Place.objects.get(name=name)
+
+
+def test_submitter_can_edit_own_place(auth_api, category):
+    """Өөрийн нэмсэн газрын мэдээллийг засна."""
+    place = _submit(auth_api, category, "Засагдах газар")
+
+    response = auth_api.patch(
+        f"/api/v1/places/{place.slug}/",
+        {"short_description": "Шинэчилсэн тайлбар", "phone": "99112233"},
+    )
+    assert response.status_code == 200
+
+    place.refresh_from_db()
+    assert place.short_description == "Шинэчилсэн тайлбар"
+    assert place.phone == "99112233"
+
+
+def test_submitter_can_delete_own_place(auth_api, category):
+    """Устгасан газар жагсаалтаас алга болох ба зөөлөн устгагдана."""
+    place = _submit(auth_api, category, "Устгагдах газар")
+
+    response = auth_api.delete(f"/api/v1/places/{place.slug}/")
+    assert response.status_code == 204
+
+    place.refresh_from_db()
+    assert place.deleted_at is not None
+
+    listed = auth_api.get("/api/v1/places/?search=Устгагдах")
+    assert listed.data["count"] == 0
+
+
+def test_other_user_cannot_edit_someone_elses_place(api, auth_api, category, django_user_model):
+    """Бусдын нэмсэн газрыг засаж чадахгүй."""
+    place = _submit(auth_api, category, "Бусдын газар")
+
+    stranger = django_user_model.objects.create_user(
+        email="stranger@yuhiihve.mn", password="stranger12345", display_name="Хэн нэгэн"
+    )
+    api.force_authenticate(user=stranger)
+
+    response = api.patch(f"/api/v1/places/{place.slug}/", {"name": "Булаасан нэр"})
+    assert response.status_code == 403
+
+    place.refresh_from_db()
+    assert place.name == "Бусдын газар"
+
+
+def test_can_edit_flag_reflects_ownership(api, auth_api, category, django_user_model):
+    """`can_edit` талбар нь UI-д засах товч харуулах эсэхийг хэлнэ."""
+    place = _submit(auth_api, category, "Эзэнтэй газар")
+
+    mine = auth_api.get(f"/api/v1/places/{place.slug}/")
+    assert mine.data["can_edit"] is True
+
+    stranger = django_user_model.objects.create_user(
+        email="other@yuhiihve.mn", password="other12345", display_name="Өөр"
+    )
+    api.force_authenticate(user=stranger)
+    theirs = api.get(f"/api/v1/places/{place.slug}/")
+    assert theirs.data["can_edit"] is False
+
+
+def test_anonymous_sees_can_edit_false(api, place):
+    response = api.get(f"/api/v1/places/{place.slug}/")
+    assert response.data["can_edit"] is False

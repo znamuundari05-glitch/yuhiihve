@@ -45,13 +45,15 @@ const _priceLevels = <(int, String, String)>[
   (4, '₮₮₮₮', 'Тансаг'),
 ];
 
-/// Шинэ газар санал болгох маягт.
+/// Шинэ газар нэмэх маягт.
 ///
-/// Илгээсэн газар шууд нийтлэгдэхгүй — админ хянасны дараа жагсаалтад орно.
-/// Үүнийг хэрэглэгчид эхнээс нь ил хэлж, дараа нь "яагаад харагдахгүй байна"
-/// гэсэн эргэлзээ үүсгэхгүй.
+/// Илгээмэгц газар шууд нийтлэгдэж, жагсаалтад орно — хяналтын дараалал
+/// байхгүй. Буруу бичлэгийг админаас устгана.
 class SuggestPlaceScreen extends ConsumerStatefulWidget {
-  const SuggestPlaceScreen({super.key});
+  const SuggestPlaceScreen({super.key, this.editSlug});
+
+  /// Байгаа газрыг засаж байвал түүний slug. null бол шинэ газар нэмнэ.
+  final String? editSlug;
 
   @override
   ConsumerState<SuggestPlaceScreen> createState() => _SuggestPlaceScreenState();
@@ -75,6 +77,12 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
   bool _busy = false;
   bool _locating = false;
   bool _picking = false;
+
+  /// Засварлах үед талбаруудыг нэг л удаа дүүргэнэ — хэрэглэгчийн
+  /// бичсэнийг дахин ачаалалт болгонд дарж бичихгүй.
+  bool _prefilled = false;
+
+  bool get _isEditing => widget.editSlug != null;
   bool _done = false;
   String? _error;
   Map<String, List<String>>? _fieldErrors;
@@ -201,6 +209,21 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
     setState(() => _photos.removeAt(index));
   }
 
+  /// Засварлах үед байгаа утгуудыг талбаруудад буулгана.
+  void _prefill(PlaceDetail detail) {
+    if (_prefilled) return;
+    _prefilled = true;
+    final place = detail.place;
+    _name.text = place.name;
+    _address.text = place.address;
+    _shortDescription.text = place.shortDescription;
+    _phone.text = detail.phone;
+    _categoryId = detail.categoryId;
+    _district = _districts.contains(place.district) ? place.district : null;
+    _priceLevel = place.priceLevel;
+    _point = LatLng(place.latitude, place.longitude);
+  }
+
   Future<void> _submit() async {
     setState(() {
       _error = null;
@@ -222,20 +245,46 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
 
     setState(() => _busy = true);
     try {
-      await ref
-          .read(placeRepositoryProvider)
-          .submitPlace(
-            name: _name.text,
-            categoryId: _categoryId!,
-            address: _address.text,
-            latitude: _point!.latitude,
-            longitude: _point!.longitude,
-            district: _district,
-            shortDescription: _shortDescription.text,
-            phone: _phone.text,
-            priceLevel: _priceLevel,
-            photos: _photos,
-          );
+      final repository = ref.read(placeRepositoryProvider);
+      if (_isEditing) {
+        await repository.updatePlace(
+          slug: widget.editSlug!,
+          name: _name.text,
+          categoryId: _categoryId!,
+          address: _address.text,
+          latitude: _point!.latitude,
+          longitude: _point!.longitude,
+          district: _district,
+          shortDescription: _shortDescription.text,
+          phone: _phone.text,
+          priceLevel: _priceLevel,
+          photos: _photos,
+        );
+        // Дэлгэрэнгүй болон жагсаалтууд шинэ утгаа татна.
+        ref.invalidate(placeDetailProvider(widget.editSlug!));
+        ref.invalidate(featuredPlacesProvider);
+        ref.read(placeListProvider.notifier).refresh();
+        if (!mounted) return;
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Хадгаллаа.')));
+        if (context.canPop()) context.pop();
+        return;
+      }
+
+      await repository.submitPlace(
+        name: _name.text,
+        categoryId: _categoryId!,
+        address: _address.text,
+        latitude: _point!.latitude,
+        longitude: _point!.longitude,
+        district: _district,
+        shortDescription: _shortDescription.text,
+        phone: _phone.text,
+        priceLevel: _priceLevel,
+        photos: _photos,
+      );
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -289,10 +338,32 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
     final theme = Theme.of(context);
     final categories = ref.watch(categoriesProvider);
 
+    // Засварлаж байвал байгаа утгуудыг нэг удаа талбаруудад буулгана.
+    if (_isEditing && !_prefilled) {
+      final existing = ref.watch(placeDetailProvider(widget.editSlug!));
+      if (existing.hasValue) {
+        _prefill(existing.requireValue);
+      } else if (existing.hasError) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Газрыг засах')),
+          body: ErrorView(
+            message: 'Газрын мэдээллийг ачаалж чадсангүй.',
+            onRetry: () =>
+                ref.invalidate(placeDetailProvider(widget.editSlug!)),
+          ),
+        );
+      } else {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Газрыг засах')),
+          body: const Center(child: CircularProgressIndicator()),
+        );
+      }
+    }
+
     return Scaffold(
       backgroundColor: theme.colorScheme.surfaceContainerLowest,
       appBar: AppBar(
-        title: const Text('Шинэ газар санал болгох'),
+        title: Text(_isEditing ? 'Газрыг засах' : 'Шинэ газар нэмэх'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () =>
@@ -315,8 +386,10 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
                         Gap.xl,
                       ),
                       children: [
-                        const _IntroCard(),
-                        const SizedBox(height: Gap.lg),
+                        if (!_isEditing) ...[
+                          const _IntroCard(),
+                          const SizedBox(height: Gap.lg),
+                        ],
 
                         if (_error != null) AuthAlert(message: _error!),
 
@@ -459,7 +532,7 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
                         const SizedBox(height: Gap.md),
 
                         AuthSubmitButton(
-                          label: 'Илгээх',
+                          label: _isEditing ? 'Хадгалах' : 'Илгээх',
                           busy: _busy,
                           onPressed: _submit,
                         ),
@@ -534,8 +607,8 @@ class _IntroCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Таны илгээсэн газар эхлээд хяналтад орж, батлагдсаны дараа '
-            'жагсаалтад нэмэгдэнэ.',
+            'Илгээмэгц газар жагсаалтад шууд нэмэгдэнэ. '
+            'Мэдээллээ үнэн зөв бөглөнө үү.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: Colors.white.withValues(alpha: 0.92),
               height: 1.45,
@@ -1030,8 +1103,7 @@ class _SuccessView extends StatelessWidget {
               ),
               const SizedBox(height: Gap.sm),
               Text(
-                'Таны санал болгосон газар хяналтад орлоо. Батлагдсаны дараа '
-                'жагсаалтад харагдана.',
+                'Газар амжилттай нэмэгдлээ. Жагсаалтаас шууд харагдана.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,

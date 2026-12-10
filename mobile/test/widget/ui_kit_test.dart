@@ -44,9 +44,21 @@ void main() {
   });
 
   group('CategoryTile', () {
-    testWidgets('сонгогдоогүй үед цайвар, сонгогдвол дүүрэн өнгөтэй', (
-      tester,
-    ) async {
+    /// Хавтангийн чимэглэлийг барина. Градиент, сүүдэр нь `AnimatedContainer`
+    /// дээр сууна.
+    BoxDecoration decorationOf(WidgetTester tester) {
+      final container = tester.widget<AnimatedContainer>(
+        find
+            .descendant(
+              of: find.byType(CategoryTile),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      return container.decoration! as BoxDecoration;
+    }
+
+    testWidgets('өнгөт градиент ба сүүдэртэй зурагдана', (tester) async {
       final tone = CategoryTone.forIcon('restaurant');
 
       await tester.pumpWidget(
@@ -66,14 +78,53 @@ void main() {
       );
       expect(find.text('Ресторан'), findsOneWidget);
 
-      final unselected = tester.widget<Material>(
-        find.descendant(
-          of: find.byType(CategoryTile),
-          matching: find.byType(Material),
-        ),
-      );
-      expect(unselected.color, tone.tint);
+      final decoration = decorationOf(tester);
+      // Хавтгай нэг өнгө биш — гурван зогсоолтой градиент.
+      final gradient = decoration.gradient! as LinearGradient;
+      expect(gradient.colors.length, 3);
+      // Гүн мэдрүүлэх өнгөт сүүдэр.
+      expect(decoration.boxShadow, isNotEmpty);
+      expect(decoration.boxShadow!.first.color.a, greaterThan(0));
+    });
 
+    testWidgets('сонгогдсон хавтан илүү тод, өндөр сүүдэртэй', (tester) async {
+      final tone = CategoryTone.forIcon('restaurant');
+
+      Widget tile(bool selected) => host(
+        SizedBox(
+          height: 84,
+          child: CategoryTile(
+            label: 'Ресторан',
+            icon: Icons.restaurant_rounded,
+            tone: tone,
+            selected: selected,
+            onTap: () {},
+          ),
+        ),
+        width: 84,
+      );
+
+      await tester.pumpWidget(tile(false));
+      final unselected = decorationOf(tester);
+
+      await tester.pumpWidget(tile(true));
+      await tester.pump(const Duration(milliseconds: 200));
+      final selected = decorationOf(tester);
+
+      expect(
+        selected.boxShadow!.first.blurRadius,
+        greaterThan(unselected.boxShadow!.first.blurRadius),
+        reason: 'Сонгогдсон хавтан илүү өргөгдсөн харагдана',
+      );
+      final selectedTop = (selected.gradient! as LinearGradient).colors.last;
+      final unselectedTop =
+          (unselected.gradient! as LinearGradient).colors.last;
+      expect(selectedTop, isNot(unselectedTop));
+    });
+
+    testWidgets('дарахад хавтан доошоо суух ба сүүдэр нь намна', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         host(
           SizedBox(
@@ -81,7 +132,7 @@ void main() {
             child: CategoryTile(
               label: 'Ресторан',
               icon: Icons.restaurant_rounded,
-              tone: tone,
+              tone: CategoryTone.forIcon('restaurant'),
               selected: true,
               onTap: () {},
             ),
@@ -89,13 +140,22 @@ void main() {
           width: 84,
         ),
       );
-      final selected = tester.widget<Material>(
-        find.descendant(
-          of: find.byType(CategoryTile),
-          matching: find.byType(Material),
-        ),
+      await tester.pump(const Duration(milliseconds: 200));
+      final resting = decorationOf(tester).boxShadow!.first.blurRadius;
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(CategoryTile)),
       );
-      expect(selected.color, tone.solid);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        decorationOf(tester).boxShadow!.first.blurRadius,
+        lessThan(resting),
+        reason: 'Дарахад сүүдэр намсаж, дарагдсан мэдрэмж өгнө',
+      );
+
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(decorationOf(tester).boxShadow!.first.blurRadius, resting);
     });
 
     testWidgets('урт нэртэй ангилал нарийн хавтанд багтана', (tester) async {

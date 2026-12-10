@@ -510,7 +510,128 @@ class CategoryTone {
       Color.lerp(solid, Colors.white, 0.58)!,
     );
   }
+
+  /// Эзлэхүүн мэдрүүлэх градиент: дээрээс гэрэлтэй, доошоо гүнзгий.
+  ///
+  /// Нэг өнгөөр дүүргэсэн хавтан хавтгай харагддаг. Дээд талыг нь цайруулж,
+  /// доод талыг нь бараандуулахад гэрэл дээрээс тусч буй мэт уншигдана.
+  /// `muted` нь сонгогдоогүй хавтангийнх — арай намуухан.
+  LinearGradient surfaceGradient({bool muted = false}) {
+    final base = muted ? Color.lerp(solid, Colors.white, 0.18)! : solid;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color.lerp(base, Colors.white, 0.22)!,
+        base,
+        Color.lerp(base, Colors.black, 0.16)!,
+      ],
+      stops: const [0, 0.55, 1],
+    );
+  }
+
+  /// Хавтангийн доорх өнгөт сүүдэр — саарал сүүдрээс илүү амьд.
+  Color shadowColor(bool strong) =>
+      solid.withValues(alpha: strong ? 0.42 : 0.26);
 }
+
+/// Дарахад доошоо суудаг өнгөт гадаргуу.
+///
+/// Ангиллын хавтан, chip хоёр ижил эффект хуваалцана: градиент дүүргэлт,
+/// доорх өнгөт сүүдэр, дээд талын гэрэлтэй зураас, дарахад 2px доошилж
+/// сүүдэр нь намсах. Энэ нь товчийг жинхэнэ дарж буй мэт мэдрүүлнэ.
+class _PressableSurface extends StatefulWidget {
+  const _PressableSurface({
+    required this.tone,
+    required this.selected,
+    required this.radius,
+    required this.onTap,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final CategoryTone tone;
+  final bool selected;
+  final double radius;
+  final VoidCallback onTap;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<_PressableSurface> createState() => _PressableSurfaceState();
+}
+
+class _PressableSurfaceState extends State<_PressableSurface> {
+  bool _down = false;
+
+  void _setDown(bool value) {
+    if (_down != value) setState(() => _down = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = widget.tone.forBrightness(Theme.of(context).brightness);
+    final radius = BorderRadius.circular(widget.radius);
+    final lifted = widget.selected && !_down;
+
+    return GestureDetector(
+      onTapDown: (_) => _setDown(true),
+      onTapUp: (_) => _setDown(false),
+      onTapCancel: () => _setDown(false),
+      onTap: widget.onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, _down ? 2 : 0, 0),
+        decoration: BoxDecoration(
+          gradient: tone.surfaceGradient(muted: !widget.selected),
+          borderRadius: radius,
+          border: Border.all(
+            // Дээд ирмэг дээрх нимгэн цагаан зураас — гэрлийн тусгал.
+            color: Colors.white.withValues(alpha: widget.selected ? 0.42 : 0.24),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: tone.shadowColor(lifted),
+              blurRadius: _down ? 6 : (lifted ? 18 : 12),
+              offset: Offset(0, _down ? 2 : (lifted ? 7 : 5)),
+              spreadRadius: -2,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Stack(
+            children: [
+              // Дээд хагасын гэрэлтүүлэг — гадаргууг гүдгэр харагдуулна.
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.20),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                      stops: const [0, 0.5],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(padding: widget.padding, child: widget.child),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Бүх өнгөт гадаргуун дээрх бичиг, икон — цагаан, бага зэрэг сүүдэртэй.
+const _onToneShadows = <Shadow>[
+  Shadow(color: Color(0x4D000000), blurRadius: 3, offset: Offset(0, 1)),
+];
 
 /// Өнгөт ангиллын хавтан — ангиллын дэлгэцийн сүлжээнд.
 class CategoryTile extends StatelessWidget {
@@ -531,38 +652,33 @@ class CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = tone.forBrightness(Theme.of(context).brightness);
-    final bg = selected ? t.solid : t.tint;
-    final fg = selected ? Colors.white : t.solid;
-
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 23, color: fg),
-            const SizedBox(height: 7),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
+    return _PressableSurface(
+      tone: tone,
+      selected: selected,
+      radius: 18,
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 25, color: Colors.white, shadows: _onToneShadows),
+          const SizedBox(height: 7),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                shadows: _onToneShadows,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -587,41 +703,28 @@ class CategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = tone.forBrightness(Theme.of(context).brightness);
-    final bg = selected ? t.solid : t.tint;
-    final fg = selected ? Colors.white : t.solid;
-
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(30),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: selected ? t.solid : t.solid.withValues(alpha: 0.28),
+    return _PressableSurface(
+      tone: tone,
+      selected: selected,
+      radius: 30,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: Colors.white, shadows: _onToneShadows),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              shadows: _onToneShadows,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  color: fg,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }

@@ -33,6 +33,7 @@ class Routes {
   static const register = '/register';
   static String place(String slug) => '/place/$slug';
   static String writeReview(String slug) => '/place/$slug/review';
+  static String editPlace(String slug) => '/place/$slug/edit';
 }
 
 final _rootKey = GlobalKey<NavigatorState>();
@@ -48,7 +49,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Нэвтрэлт шаардах хуудсууд
       const protected = [Routes.favorites, Routes.profile, Routes.suggestPlace];
-      final needsAuth = protected.contains(path) || path.endsWith('/review');
+      final needsAuth =
+          protected.contains(path) ||
+          path.endsWith('/review') ||
+          path.endsWith('/edit');
 
       if (needsAuth && auth is Unauthenticated) {
         return '${Routes.login}?from=$path';
@@ -99,6 +103,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'review',
             builder: (context, state) =>
                 WriteReviewScreen(slug: state.pathParameters['slug']!),
+          ),
+          GoRoute(
+            path: 'edit',
+            builder: (context, state) =>
+                SuggestPlaceScreen(editSlug: state.pathParameters['slug']),
           ),
         ],
       ),

@@ -24,6 +24,7 @@ class Place {
     this.distanceKm,
     this.isFavorited = false,
     this.isOpenNow = false,
+    this.canEdit = false,
     this.rank,
   });
 
@@ -52,6 +53,12 @@ class Place {
 
   /// Яг одоо нээлттэй эсэх (backend нэг дэд асуулгаар бодно).
   final bool isOpenNow;
+
+  /// Энэ хэрэглэгч тус газрыг засах, устгах эрхтэй эсэх.
+  ///
+  /// Backend-ээс ирнэ — өөрийн нэмсэн газар, эсвэл админ бол үнэн. Товч
+  /// харуулах эсэхийг л шийднэ; жинхэнэ эрхийг backend шалгана.
+  final bool canEdit;
 
   /// Рэнкийн жагсаалтад backend нэмж өгдөг байрлалын дугаар.
   final int? rank;
@@ -96,6 +103,7 @@ class Place {
       distanceKm: _toDouble(json['distance_km']),
       isFavorited: json['is_favorited'] as bool? ?? false,
       isOpenNow: json['is_open_now'] as bool? ?? false,
+      canEdit: json['can_edit'] as bool? ?? false,
       rank: json['rank'] as int?,
     );
   }
@@ -125,6 +133,7 @@ class Place {
       distanceKm: distanceKm,
       isFavorited: isFavorited ?? this.isFavorited,
       isOpenNow: isOpenNow,
+      canEdit: canEdit,
       rank: rank,
     );
   }
@@ -148,6 +157,7 @@ class PlaceDetail {
     this.isOpenNow = false,
     this.capacity,
     this.viewCount = 0,
+    this.categoryId,
   });
 
   final Place place;
@@ -166,7 +176,12 @@ class PlaceDetail {
   final int? capacity;
   final int viewCount;
 
+  /// Ангиллын дугаар. Жагсаалтын хариунд ангилал зөвхөн нэрээр ирдэг тул
+  /// энэ нь дэлгэрэнгүй хариунд л утгатай — засварлах маягтад хэрэгтэй.
+  final int? categoryId;
+
   factory PlaceDetail.fromJson(Map<String, dynamic> json) {
+    final category = json['category'];
     return PlaceDetail(
       place: Place.fromJson(json),
       description: json['description'] as String? ?? '',
@@ -195,6 +210,7 @@ class PlaceDetail {
       isOpenNow: json['is_open_now'] as bool? ?? false,
       capacity: json['capacity'] as int?,
       viewCount: json['view_count'] as int? ?? 0,
+      categoryId: category is Map<String, dynamic> ? category['id'] as int? : null,
     );
   }
 }

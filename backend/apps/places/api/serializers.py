@@ -64,6 +64,7 @@ class PlaceListSerializer(serializers.ModelSerializer):
     distance_km = serializers.FloatField(read_only=True, required=False)
     is_favorited = serializers.SerializerMethodField()
     is_open_now = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
 
     class Meta:
         model = Place
@@ -91,6 +92,7 @@ class PlaceListSerializer(serializers.ModelSerializer):
             "distance_km",
             "is_favorited",
             "is_open_now",
+            "can_edit",
         )
 
     @extend_schema_field(serializers.URLField(allow_null=True))
@@ -107,6 +109,18 @@ class PlaceListSerializer(serializers.ModelSerializer):
         """with_open_status() annotate хийсэн бол түүнийг ашиглана."""
         annotated = getattr(obj, "is_open_annotated", None)
         return annotated if annotated is not None else obj.is_open_now
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_can_edit(self, obj):
+        """Энэ хэрэглэгч тус газрыг засах/устгах эрхтэй эсэх.
+
+        Апп үүнийг хараад засах, устгах товчоо харуулна. Эрхийг жинхэнээсээ
+        `IsPlaceEditorOrReadOnly` шалгадаг — энэ нь зөвхөн UI-д зориулсан.
+        """
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or not user.is_authenticated:
+            return False
+        return bool(user.is_staff or obj.submitted_by_id == user.id or obj.owner_id == user.id)
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_favorited(self, obj):
@@ -205,8 +219,9 @@ class PlaceWriteSerializer(serializers.ModelSerializer):
 
         place = Place.objects.create(
             submitted_by=user,
-            # Админ бус хэрэглэгчийн нэмсэн газар эхлээд хяналтад орно
-            status=Place.Status.PUBLISHED if user.is_staff else Place.Status.PENDING,
+            # Хэрэглэгчийн нэмсэн газар шууд нийтлэгдэнэ — хяналтын дараалал
+            # байхгүй. Буруу, давхардсан бичлэгийг админаас устгана.
+            status=Place.Status.PUBLISHED,
             **validated_data,
         )
         place.cuisines.set(cuisines)
@@ -214,6 +229,12 @@ class PlaceWriteSerializer(serializers.ModelSerializer):
         for hour in hours:
             OpeningHour.objects.create(place=place, **hour)
         self._save_photos(place, photos, user)
+
+        # Оноо бодохгүй бол шинэ газар 0 оноотой үлдэж, жагсаалтын хамгийн
+        # адагт сууна — хэрэглэгч "нэмэгдсэнгүй" гэж ойлгоно.
+        from apps.ranking.services import recompute_place_score
+
+        recompute_place_score(place)
         return place
 
     @staticmethod

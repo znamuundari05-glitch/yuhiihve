@@ -164,11 +164,10 @@ class PlaceRepository {
     );
   }
 
-  /// Шинэ газар санал болгоно.
+  /// Шинэ газар нэмнэ.
   ///
-  /// Backend дээр админ бус хэрэглэгчийн нэмсэн газар шууд нийтлэгдэхгүй,
-  /// эхлээд `pending` (хянагдаж буй) төлөвт орно. Иймд буцаад жагсаалтад
-  /// шууд харагдахгүй — энэ нь алдаа биш.
+  /// Backend дээр газар шууд `published` төлөвтэй үүсэж, рэнкийн оноо нь
+  /// тэр дор нь бодогддог. Иймд буцаад жагсаалтаас шууд харагдана.
   Future<void> submitPlace({
     required String name,
     required int categoryId,
@@ -204,14 +203,63 @@ class PlaceRepository {
       if (priceLevel != null) 'price_level': priceLevel,
     };
 
-    // Зураггүй бол энгийн JSON-оор илгээнэ — хуучин зан төлөв хэвээр.
-    if (photos.isEmpty) {
-      await _client.post<Map<String, dynamic>>(ApiConfig.places, data: fields);
-      return;
-    }
+    await _client.post<Map<String, dynamic>>(
+      ApiConfig.places,
+      data: _body(fields, photos),
+    );
+  }
 
-    // Зурагтай бол multipart. Backend `photos` түлхүүрийг давтсанаар жагсаалт
-    // болгон уншина (DRF ListField), эхний зураг нь нүүр зураг болно.
+  /// Газрын мэдээллийг засна.
+  ///
+  /// Зөвхөн дамжуулсан талбарууд өөрчлөгдөнө (PATCH). Нэмсэн зураг нь
+  /// байгаа зургуудын ард залгагдана — өмнөх нүүр зураг хэвээр үлдэнэ.
+  Future<void> updatePlace({
+    required String slug,
+    String? name,
+    int? categoryId,
+    String? address,
+    double? latitude,
+    double? longitude,
+    String? district,
+    String? shortDescription,
+    String? description,
+    String? phone,
+    String? website,
+    int? priceLevel,
+    List<PickedPhoto> photos = const [],
+  }) async {
+    final fields = <String, dynamic>{
+      if (name != null) 'name': name.trim(),
+      if (categoryId != null) 'category': categoryId,
+      if (address != null) 'address': address.trim(),
+      if (latitude != null) 'latitude': latitude.toStringAsFixed(6),
+      if (longitude != null) 'longitude': longitude.toStringAsFixed(6),
+      if (district != null) 'district': district,
+      if (shortDescription != null) 'short_description': shortDescription.trim(),
+      if (description != null) 'description': description.trim(),
+      if (phone != null) 'phone': phone.trim(),
+      if (website != null) 'website': website.trim(),
+      if (priceLevel != null) 'price_level': priceLevel,
+    };
+
+    await _client.patch<Map<String, dynamic>>(
+      ApiConfig.placeDetail(slug),
+      data: _body(fields, photos),
+    );
+  }
+
+  /// Газрыг устгана (backend дээр зөөлөн устгалт — сэргээж болно).
+  Future<void> deletePlace(String slug) async {
+    await _client.delete(ApiConfig.placeDetail(slug));
+  }
+
+  /// Зураггүй бол энгийн JSON, зурагтай бол multipart бие буцаана.
+  ///
+  /// Backend `photos` түлхүүрийг давтсанаар жагсаалт болгон уншина
+  /// (DRF `ListField`), эхний зураг нь нүүр зураг болно.
+  Object _body(Map<String, dynamic> fields, List<PickedPhoto> photos) {
+    if (photos.isEmpty) return fields;
+
     final form = FormData.fromMap(
       fields.map((key, value) => MapEntry(key, '$value')),
     );
@@ -223,7 +271,7 @@ class PlaceRepository {
         ),
       );
     }
-    await _client.post<Map<String, dynamic>>(ApiConfig.places, data: form);
+    return form;
   }
 
   Paged<Place> _toPaged(Map<String, dynamic> data) {
