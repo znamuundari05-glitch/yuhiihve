@@ -1,10 +1,21 @@
 """Газрын API-ийн үндсэн тестүүд."""
 
+import io
+
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 
 from apps.places.models import Place
 
 pytestmark = pytest.mark.django_db
+
+
+def _image(name="test.jpg", size=(600, 400)):
+    """Жинхэнэ JPEG үүсгэнэ — ImageField Pillow-оор задлан шалгадаг."""
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (40, 120, 220)).save(buffer, "JPEG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/jpeg")
 
 
 def test_place_list_is_public(api, place):
@@ -120,3 +131,46 @@ def test_featured_does_not_outrank_better_rated_place(api, category, django_user
     assert (
         plain.ranking_score > featured.ranking_score
     ), "Онцлох тэмдэг нь бодит үнэлгээний зөрүүг дарж байна"
+
+
+def test_submitted_place_keeps_uploaded_photos(auth_api, category, user):
+    """Газар нэмэхэд зэрэг илгээсэн зураг хадгалагдаж, эхнийх нь нүүр зураг болно."""
+    response = auth_api.post(
+        "/api/v1/places/",
+        {
+            "name": "Зурагтай газар",
+            "category": category.id,
+            "address": "Тест гудамж 1",
+            "latitude": "47.918800",
+            "longitude": "106.917600",
+            "photos": [_image("one.jpg"), _image("two.jpg")],
+        },
+        format="multipart",
+    )
+    assert response.status_code == 201
+
+    place = Place.objects.get(name="Зурагтай газар")
+    photos = list(place.photos.order_by("order"))
+    assert len(photos) == 2
+    assert photos[0].is_cover is True
+    assert photos[1].is_cover is False
+    assert photos[0].uploaded_by == user
+
+    for photo in photos:
+        photo.image.delete(save=False)
+
+
+def test_place_can_be_submitted_without_photos(auth_api, category):
+    """Зураг нь заавал биш — хуучин JSON хүсэлт хэвээр ажиллана."""
+    response = auth_api.post(
+        "/api/v1/places/",
+        {
+            "name": "Зураггүй газар",
+            "category": category.id,
+            "address": "Тест гудамж 2",
+            "latitude": "47.918800",
+            "longitude": "106.917600",
+        },
+    )
+    assert response.status_code == 201
+    assert Place.objects.get(name="Зураггүй газар").photos.count() == 0

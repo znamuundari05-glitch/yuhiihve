@@ -70,6 +70,11 @@ class ApiClient {
           final token = await _tokenStorage.readAccess();
           final options = error.requestOptions;
           options.headers['Authorization'] = 'Bearer $token';
+          // FormData нэг л удаа уншигддаг — дахин илгээхийн тулд хувилна.
+          // Үгүй бол зураг байршуулах үед токен сэргээгдэхэд StateError гарна.
+          if (options.data is FormData) {
+            options.data = (options.data as FormData).clone();
+          }
           final response = await _dio.fetch(options);
           return handler.resolve(response);
         } on DioException catch (e) {

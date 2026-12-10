@@ -1,5 +1,8 @@
+import 'package:dio/dio.dart';
+
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
+import '../models/picked_photo.dart';
 import '../models/place.dart';
 
 /// Нэг хуудас үр дүн — pagination-тай хариуг багцална.
@@ -178,30 +181,49 @@ class PlaceRepository {
     String? phone,
     String? website,
     int? priceLevel,
+    List<PickedPhoto> photos = const [],
   }) async {
     String? trimmed(String? value) {
       final text = value?.trim();
       return (text == null || text.isEmpty) ? null : text;
     }
 
-    await _client.post<Map<String, dynamic>>(
-      ApiConfig.places,
-      data: {
-        'name': name.trim(),
-        'category': categoryId,
-        'address': address.trim(),
-        // Backend нь DecimalField(decimal_places=6) — 6 орноор илгээнэ.
-        'latitude': latitude.toStringAsFixed(6),
-        'longitude': longitude.toStringAsFixed(6),
-        if (trimmed(district) != null) 'district': trimmed(district),
-        if (trimmed(shortDescription) != null)
-          'short_description': trimmed(shortDescription),
-        if (trimmed(description) != null) 'description': trimmed(description),
-        if (trimmed(phone) != null) 'phone': trimmed(phone),
-        if (trimmed(website) != null) 'website': trimmed(website),
-        if (priceLevel != null) 'price_level': priceLevel,
-      },
+    final fields = <String, dynamic>{
+      'name': name.trim(),
+      'category': categoryId,
+      'address': address.trim(),
+      // Backend нь DecimalField(decimal_places=6) — 6 орноор илгээнэ.
+      'latitude': latitude.toStringAsFixed(6),
+      'longitude': longitude.toStringAsFixed(6),
+      if (trimmed(district) != null) 'district': trimmed(district),
+      if (trimmed(shortDescription) != null)
+        'short_description': trimmed(shortDescription),
+      if (trimmed(description) != null) 'description': trimmed(description),
+      if (trimmed(phone) != null) 'phone': trimmed(phone),
+      if (trimmed(website) != null) 'website': trimmed(website),
+      if (priceLevel != null) 'price_level': priceLevel,
+    };
+
+    // Зураггүй бол энгийн JSON-оор илгээнэ — хуучин зан төлөв хэвээр.
+    if (photos.isEmpty) {
+      await _client.post<Map<String, dynamic>>(ApiConfig.places, data: fields);
+      return;
+    }
+
+    // Зурагтай бол multipart. Backend `photos` түлхүүрийг давтсанаар жагсаалт
+    // болгон уншина (DRF ListField), эхний зураг нь нүүр зураг болно.
+    final form = FormData.fromMap(
+      fields.map((key, value) => MapEntry(key, '$value')),
     );
+    for (final photo in photos) {
+      form.files.add(
+        MapEntry(
+          'photos',
+          MultipartFile.fromBytes(photo.bytes, filename: photo.name),
+        ),
+      );
+    }
+    await _client.post<Map<String, dynamic>>(ApiConfig.places, data: form);
   }
 
   Paged<Place> _toPaged(Map<String, dynamic> data) {

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/errors/app_exception.dart';
@@ -11,6 +12,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/ui_kit.dart';
 import '../../../auth/presentation/widgets/auth_form.dart';
+import '../../data/models/picked_photo.dart';
 import '../../data/models/place.dart';
 import '../providers/place_providers.dart';
 
@@ -29,6 +31,12 @@ const _districts = <String>[
   'Багануур',
   'Багахангай',
 ];
+
+/// Backend-ийн `MAX_PHOTOS_PER_SUBMIT`-тэй тохирч байх ёстой.
+const _maxPhotos = 5;
+
+/// Backend-ийн `MAX_PHOTO_BYTES`-тэй тохирч байх ёстой.
+const _maxPhotoBytes = 8 * 1024 * 1024;
 
 const _priceLevels = <(int, String, String)>[
   (1, '₮', 'Хямд'),
@@ -62,9 +70,11 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
   String? _district;
   int _priceLevel = 2;
   LatLng? _point;
+  final _photos = <PickedPhoto>[];
 
   bool _busy = false;
   bool _locating = false;
+  bool _picking = false;
   bool _done = false;
   String? _error;
   Map<String, List<String>>? _fieldErrors;
@@ -142,6 +152,55 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
     );
   }
 
+  /// Галерейгаас зураг сонгоно.
+  ///
+  /// Замаар биш байтаар уншина — вэб дээр файлын зам гэж байхгүй.
+  /// `maxWidth`/`imageQuality` нь утасны том зургийг серверийн хязгаарт
+  /// багтаахаар шахна.
+  Future<void> _pickPhotos() async {
+    if (_photos.length >= _maxPhotos) return;
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      final picked = await ImagePicker().pickMultiImage(
+        maxWidth: 1600,
+        imageQuality: 85,
+        limit: _maxPhotos - _photos.length,
+      );
+      if (picked.isEmpty) return;
+
+      final accepted = <PickedPhoto>[];
+      var tooBig = 0;
+      for (final file in picked) {
+        if (_photos.length + accepted.length >= _maxPhotos) break;
+        final bytes = await file.readAsBytes();
+        if (bytes.lengthInBytes > _maxPhotoBytes) {
+          tooBig++;
+          continue;
+        }
+        accepted.add(PickedPhoto(name: file.name, bytes: bytes));
+      }
+      if (!mounted) return;
+      setState(() {
+        _photos.addAll(accepted);
+        if (tooBig > 0) {
+          _error = '$tooBig зураг хэт том байна (8MB-аас их).';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Зураг сонгож чадсангүй. Дахин оролдоно уу.');
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  void _removePhoto(int index) {
+    setState(() => _photos.removeAt(index));
+  }
+
   Future<void> _submit() async {
     setState(() {
       _error = null;
@@ -175,6 +234,7 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
             shortDescription: _shortDescription.text,
             phone: _phone.text,
             priceLevel: _priceLevel,
+            photos: _photos,
           );
       if (!mounted) return;
       setState(() {
@@ -208,6 +268,7 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
       _district = null;
       _priceLevel = 2;
       _point = null;
+      _photos.clear();
       _done = false;
       _error = null;
       _fieldErrors = null;
@@ -385,7 +446,18 @@ class _SuggestPlaceScreenState extends ConsumerState<SuggestPlaceScreen> {
                           errorText: _fieldError('phone'),
                         ),
 
+                        // --- Зураг ---
                         const SizedBox(height: Gap.sm),
+                        const _SectionLabel('Зураг'),
+                        _PhotoPicker(
+                          photos: _photos,
+                          busy: _picking,
+                          onAdd: _pickPhotos,
+                          onRemove: _removePhoto,
+                          errorText: _fieldError('photos'),
+                        ),
+                        const SizedBox(height: Gap.md),
+
                         AuthSubmitButton(
                           label: 'Илгээх',
                           busy: _busy,
@@ -510,6 +582,159 @@ class _InlineError extends StatelessWidget {
           color: theme.colorScheme.error,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+}
+
+/// Зураг сонгох товч ба сонгосон зургуудын урьдчилсан харагдац.
+///
+/// Эхний зураг нь нүүр зураг болдог тул түүнийг тэмдэглэж харуулна —
+/// хэрэглэгч аль нь картан дээр гарахыг урьдчилан мэдэх ёстой.
+class _PhotoPicker extends StatelessWidget {
+  const _PhotoPicker({
+    required this.photos,
+    required this.busy,
+    required this.onAdd,
+    required this.onRemove,
+    this.errorText,
+  });
+
+  final List<PickedPhoto> photos;
+  final bool busy;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final full = photos.length >= _maxPhotos;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (photos.isNotEmpty) ...[
+          SizedBox(
+            height: 96,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: photos.length,
+              separatorBuilder: (_, _) => const SizedBox(width: Gap.sm),
+              itemBuilder: (context, index) => _PhotoThumb(
+                photo: photos[index],
+                isCover: index == 0,
+                onRemove: () => onRemove(index),
+              ),
+            ),
+          ),
+          const SizedBox(height: Gap.sm),
+        ],
+        OutlinedButton.icon(
+          onPressed: (busy || full) ? null : onAdd,
+          icon: busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.add_photo_alternate_rounded),
+          label: Text(
+            full
+                ? 'Хамгийн ихдээ $_maxPhotos зураг'
+                : photos.isEmpty
+                ? 'Зураг нэмэх'
+                : 'Бас нэмэх (${photos.length}/$_maxPhotos)',
+          ),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'Эхний зураг нь нүүр зураг болно. Нэг зураг 8MB хүртэл.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (errorText != null) _InlineError(errorText!),
+      ],
+    );
+  }
+}
+
+/// Сонгосон нэг зураг — устгах товчтой.
+class _PhotoThumb extends StatelessWidget {
+  const _PhotoThumb({
+    required this.photo,
+    required this.isCover,
+    required this.onRemove,
+  });
+
+  final PickedPhoto photo;
+  final bool isCover;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 96,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.memory(
+                photo.bytes,
+                fit: BoxFit.cover,
+                // Санах ойд бүтэн нягтралаар нь барихгүй.
+                cacheWidth: 192,
+              ),
+            ),
+          ),
+          if (isCover)
+            Positioned(
+              left: 4,
+              bottom: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'Нүүр',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.6),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onRemove,
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
